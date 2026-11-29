@@ -1,10 +1,12 @@
 from fastapi import Depends, HTTPException, Request, status
 
 from core.redis_config import redis_client
-from entities.users import service as auth_service
 
 
 async def get_current_user_id(request: Request) -> str:
+
+    from entities.users import service as auth_service
+
     access_token = request.cookies.get("access_token")
 
     if not access_token:

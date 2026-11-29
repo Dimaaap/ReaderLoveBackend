@@ -12,7 +12,7 @@ class StreakFreezeDayBase(BaseModel):
 
 
 class StreakFreezeDayCreate(StreakFreezeDayBase):
-    user_id: NanoIDString
+    user_id: NanoIDString | str
     streak_id: int = Field(..., ge=1)
 
 

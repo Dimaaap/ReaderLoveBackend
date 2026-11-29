@@ -1,9 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.models import db_helper
-from core.redis_config import redis_client
 from . import crud
 from .schema import (
     StreakMilestoneCreate,

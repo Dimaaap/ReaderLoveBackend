@@ -9,6 +9,7 @@ from core.models.streak_milestone import StreakMilestone
 from entities.reading_streak_milestones.schema import (
     StreakMilestoneCreate,
     StreakMilestoneUpdate,
+    StreakMilestoneUpdatePartial,
     StreakMilestoneSchema,
 )
 

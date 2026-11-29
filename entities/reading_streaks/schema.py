@@ -1,11 +1,16 @@
+from __future__ import annotations
+
 from datetime import date, datetime
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from core.models.reading_streak_state import StreakGoalType
-from entities.streak_freeze_days.schema import StreakFreezeDaySchema
-from entities.reading_streak_milestones.schema import StreakMilestoneSchema
 from utils.custom_validators.nanoid_string_validator import NanoIDString
+
+if TYPE_CHECKING:
+    from entities.reading_streak_milestones.schema import StreakMilestoneSchema
+    from entities.streak_freeze_days.schema import StreakFreezeDaySchema
 
 
 class ReadingStreakBase(BaseModel):
