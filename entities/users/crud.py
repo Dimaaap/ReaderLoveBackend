@@ -362,7 +362,7 @@ async def create_user(session: AsyncSession, user_data: CreateUser) -> User:
     user = User(**user_data.model_dump())
 
     user.settings = UserSettings()
-    user.reading_streak = ReadingStreak()
+    user.reading_streak = ReadingStreak(freezes_available=2, max_freezes=3)
     try:
         session.add(user)
         await session.commit()

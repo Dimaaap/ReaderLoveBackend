@@ -85,3 +85,49 @@ async def create_manual_freeze_day(
     payload = StreakFreezeDayCreate(
         user_id=user_id, streak_id=streak.id, frozen_date=frozen_date, source=source
     )
+
+    try:
+        freeze_day = await freeze_crud.create_freeze_day(session, payload)
+    except IntegrityError as e:
+        detail = (
+            e._notes[0]
+            if getattr(e, "_notes", None)
+            else "Freeze day already exists for this date"
+        )
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+
+    await streak_crud.consume_streak_freeze(session, streak)
+    return freeze_day
+
+
+@router.patch("/{frozen_date}", response_model=StreakFreezeDaySchema)
+async def patch_freeze_day(
+    frozen_date: date,
+    data: StreakFreezeDayUpdatePartial,
+    user_id: str = Depends(get_current_user_id),
+    session: AsyncSession = Depends(db_helper.scoped_session_dependency),
+):
+    freeze_day = await freeze_crud.get_freeze_day_by_date(session, user_id, frozen_date)
+
+    if not freeze_day:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Freeze day not found"
+        )
+
+    return await freeze_crud.update_freeze_day(session, freeze_day, data, True)
+
+
+@router.delete("/{frozen_date}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_freeze_day(
+    frozen_date: date,
+    user_id: str = Depends(get_current_user_id),
+    session: AsyncSession = Depends(db_helper.scoped_session_dependency),
+):
+    deleted = await freeze_crud.delete_freeze_day(session, user_id, frozen_date)
+
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Freeze day not found"
+        )
+
+    return None

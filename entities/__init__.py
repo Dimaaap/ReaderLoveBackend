@@ -24,6 +24,8 @@ from .book_collections import router as book_collections_router
 from .reading_cycle import router as reading_cycle_router
 from .countries import router as countries_router
 from .reading_streak_milestones import router as reading_streak_milestone_router
+from .streak_freeze_days import router as streak_freeze_days
+from .reading_streaks import router as reading_streaks_router
 
 router = APIRouter(prefix="/api/v1")
 router.include_router(social_links_router)
@@ -50,3 +52,5 @@ router.include_router(book_collections_router)
 router.include_router(reading_cycle_router)
 router.include_router(countries_router)
 router.include_router(reading_streak_milestone_router)
+router.include_router(streak_freeze_days)
+router.include_router(reading_streaks_router)

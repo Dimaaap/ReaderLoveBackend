@@ -1,16 +1,11 @@
-from __future__ import annotations
-
 from datetime import date, datetime
-from typing import TYPE_CHECKING
-
 from pydantic import BaseModel, ConfigDict, Field
 
 from core.models.reading_streak_state import StreakGoalType
 from utils.custom_validators.nanoid_string_validator import NanoIDString
 
-if TYPE_CHECKING:
-    from entities.reading_streak_milestones.schema import StreakMilestoneSchema
-    from entities.streak_freeze_days.schema import StreakFreezeDaySchema
+from entities.reading_streak_milestones.schema import StreakMilestoneSchema
+from entities.streak_freeze_days.schema import StreakFreezeDaySchema
 
 
 class ReadingStreakBase(BaseModel):
@@ -24,7 +19,7 @@ class ReadingStreakBase(BaseModel):
 
 
 class ReadingStreakCreate(ReadingStreakBase):
-    user_id: NanoIDString
+    user_id: NanoIDString | str
 
 
 class ReadingStreakUpdate(ReadingStreakBase): ...
@@ -56,5 +51,5 @@ class ReadingStreakSchema(ReadingStreakBase):
 class ReadingStreakDetailSchema(ReadingStreakSchema):
     today_progress: int = 0
     is_goal_completed_today: bool = False
-    freezes: list[StreakFreezeDaySchema] = []
-    milestones: list[StreakMilestoneSchema] = []
+    freezes: list[StreakFreezeDaySchema] = Field(default_factory=list)
+    milestones: list[StreakMilestoneSchema] = Field(default_factory=list)
