@@ -6,7 +6,7 @@ celery_app = Celery(
     "readerlove_worker",
     broker=settings.redis.redis_url,
     backend=settings.redis.redis_url,
-    include=["entities.users.tasks"]
+    include=["entities.users.tasks", "entities.reading_streaks.tasks"],
 )
 
 celery_app.conf.update(
@@ -24,5 +24,9 @@ celery_app.conf.update(
             "task": "users.send_personalized_recommendations_task",
             "schedule": crontab(hour=21, minute=34, day_of_week="friday"),
         },
+        "daily-reading-streak-check": {
+            "task": "reading_streaks.daily_check_task",
+            "schedule": crontab(hour=0, minute=54)
+        }
     }
 )

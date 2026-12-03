@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.models import db_helper
 from . import crud
+from . import service
 from .schema import (
     ReadingStreakCreate,
     ReadingStreakDetailSchema,
@@ -26,10 +27,9 @@ async def get_my_streak(
     logger.info(
         f"Getting reading streak for user {user_id} (with_relations={with_relations})"
     )
-
-    streak, _ = await crud.get_or_create_streak(session, user_id, with_relations)
-
-    return ReadingStreakDetailSchema.model_validate(streak)
+    return await service.get_streak_detail(
+        db=session, user_id=user_id, with_relations=with_relations
+    )
 
 
 @router.post(

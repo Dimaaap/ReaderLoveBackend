@@ -15,6 +15,7 @@ from entities.session_reactions.schema import (
     SessionReactionBase,
     SessionReactionToggleResponse,
 )
+from entities.reading_streaks import service as reading_streaks_service
 from . import crud
 
 router = APIRouter(tags=["Reading Session"])
@@ -251,6 +252,11 @@ async def update_reading_session(
     updated_session = await crud.update_reading_session(
         session, reading_session, data, partial=True
     )
+
+    if updated_session.ended_at is not None:
+        await reading_streaks_service.process_reading_session_completion(
+            db=session, user_id=str(updated_session.user_id)
+        )
 
     await redis_client.delete(f"reading_sessions:{session_id}")
     await redis_client.delete("reading_sessions:all")
