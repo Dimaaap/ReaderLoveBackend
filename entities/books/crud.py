@@ -17,6 +17,7 @@ from core.models import (
     ReadingSession,
     BookReview,
     BookPublisher,
+    BookSeries,
 )
 from core.models.user_book_association import BookReadStatus, TrackingType
 from entities.books.utils import calculate_streak
@@ -45,6 +46,7 @@ async def search_crud(statement, search):
         or_(
             Book.title.ilike(f"%{search}%"),
             Book.isbn.ilike(f"%{search}%"),
+            Book.series.has(BookSeries.title.ilike(f"%{search}%")),
             Book.authors.any(
                 or_(
                     BookAuthors.first_name.ilike(f"%{search}%"),
@@ -68,6 +70,7 @@ async def get_all_books(
         .options(
             selectinload(Book.authors).selectinload(BookAuthors.country),
             selectinload(Book.genres),
+            selectinload(Book.series),
         )
         .order_by(Book.id)
     )
@@ -120,6 +123,7 @@ async def get_book_by_id(
             selectinload(Book.genres),
             selectinload(Book.publisher),
             selectinload(Book.reviews),
+            selectinload(Book.series),
         )
     )
 
@@ -331,6 +335,7 @@ async def get_book_by_slug_for_user_with_sessions_stats(
             selectinload(Book.authors).selectinload(BookAuthors.country),
             selectinload(Book.genres),
             selectinload(Book.reviews),
+            selectinload(Book.series),
         )
     )
 
@@ -734,6 +739,7 @@ async def get_book_by_slug_for_user(
             selectinload(Book.genres),
             selectinload(Book.publisher),
             selectinload(Book.reviews).options(selectinload(BookReview.user)),
+            selectinload(Book.series),
         )
     )
 

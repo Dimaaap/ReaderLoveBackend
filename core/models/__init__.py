@@ -34,6 +34,7 @@ __all__ = (
     "StreakFreezeDay",
     "StreakMilestone",
     "ReadingStreak",
+    "BookSeries",
 )
 
 from .base import Base
@@ -72,3 +73,4 @@ from .countries import Country
 from .streak_freeze_days import StreakFreezeDay
 from .reading_streak_state import ReadingStreak
 from .streak_milestone import StreakMilestone
+from .book_series import BookSeries

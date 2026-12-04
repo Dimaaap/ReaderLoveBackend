@@ -26,6 +26,9 @@ class BookBase(BaseModel):
     rating: float = Field(default=0.0, ge=0.0, le=5.0)
     reviews_count: int = Field(default=0, ge=0)
 
+    series_id: int | None = None
+    series_order: float | None = None
+
 
 class AuthorInsideBook(BaseModel):
     first_name: str
@@ -88,6 +91,14 @@ class ActiveReadingSessionSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class SeriesInfoSchema(BaseModel):
+    id: int
+    title: str
+    slug: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class BookDetailSchema(BookSchema):
     publishers: PublisherSchema | None = None
     reviews: list[BookReviewSchema] = []
@@ -105,6 +116,8 @@ class BookDetailSchema(BookSchema):
 
     custom_image_link: str | None = None
     cover_color: str | None = None
+
+    series: SeriesInfoSchema | None = None
 
     reading_cycle_history: ReadingCycleHistorySchema | None = None
 

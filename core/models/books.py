@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from .challenge_book import ChallengeBook
     from .book_selection import BookSelection
     from .book_collection import BookCollection
+    from .book_series import BookSeries
 
 
 class Book(Base):
@@ -83,6 +84,15 @@ class Book(Base):
 
     book_collections: Mapped[list["BookCollection"]] = relationship(
         secondary="book_collection_association", back_populates="books"
+    )
+
+    series_id: Mapped[int | None] = mapped_column(
+        ForeignKey("book_series.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+
+    series_order: Mapped[float | None] = mapped_column(Float, nullable=True)
+    series: Mapped["BookSeries | None"] = relationship(
+        "BookSeries", back_populates="books"
     )
 
     def __str__(self):
