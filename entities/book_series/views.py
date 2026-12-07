@@ -72,3 +72,166 @@ async def get_all_series(
         logger.error(f"[Redis Cache Write Error - book_series:all]: {e}")
 
     return result
+
+
+@router.get("/shelves/{username}", response_model=list[BookSeriesShelfSchema])
+async def get_user_series_shelves(
+    username: str,
+    only_started: bool = Query(default=True),
+    session: AsyncSession = Depends(db_helper.scoped_session_dependency),
+):
+    cache_key = f"book_series:shelves:{username}:only_started:{only_started}"
+
+    try:
+        cached = await redis_client.get(cache_key)
+        if cached:
+            logger.info(
+                f"Get series shelves for user {username} (only_started={only_started}) from Redis cache"
+            )
+            return json.loads(cached)
+    except Exception as e:
+        logger.error(f"[Redis Cache Read Error - book_series:shelves]: {e}")
+
+    shelves = await crud.get_user_series_shelves(session, username, only_started)
+
+    try:
+        await redis_client.set(
+            name=cache_key,
+            value=json.dumps(
+                [item.model_dump(mode="json") for item in shelves], ensure_ascii=False
+            ),
+            ex=SHELF_CACHE_TTL,
+        )
+    except Exception as e:
+        logger.error(f"[Redis Cache Write Error -book_series:shelves]: {e}")
+
+    return shelves
+
+
+@router.get("/{series_id}/shelf", response_model=BookSeriesShelfSchema)
+async def get_series_shelf(
+    series_id: int,
+    username: str | None = Query(default=None),
+    session: AsyncSession = Depends(db_helper.scoped_session_dependency),
+):
+    cache_key = f"book_series:{series_id}:shelf:user:{username or 'anon'}"
+
+    try:
+        cached = await redis_client.get(cache_key)
+        if cached:
+            logger.info(
+                f"Get shelf for series {series_id} (user={username}) from Redis cache"
+            )
+            return json.loads(cached)
+    except Exception as e:
+        logger.error(f"[Redis Cache Read Error - book_series:shelf]: {e}]")
+
+    shelf = await crud.get_series_shelf_for_user(
+        session,
+        series_id,
+        username,
+    )
+
+    if not shelf:
+        logger.error(f"Book series with id {series_id} was not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Book series not found"
+        )
+
+    try:
+        await redis_client.set(
+            name=cache_key, value=shelf.model_dump_json(), ex=SHELF_CACHE_TTL
+        )
+    except Exception as e:
+        logger.error(f"[Redis Cache Write Error - book_series:shelf]: {e}]")
+
+    return shelf
+
+
+@router.get("/{series_id}", response_model=BookSeriesDetailsSchema)
+async def get_series_by_id(
+    series_id: int, session: AsyncSession = Depends(db_helper.scoped_session_dependency)
+):
+    cache_key = f"book_series:{series_id}"
+
+    try:
+        cached = await redis_client.get(cache_key)
+
+        if cached:
+            logger.info(f"Get book series {series_id} from Redis cache")
+            return json.loads(cached)
+    except Exception as e:
+        logger.error(f"Redis Cache Read Error - book_series:id]: {e}")
+
+    series_obj = await crud.get_series_by_id(session, series_id)
+    if not series_obj:
+        logger.error(f"Book series with id {series_id} was not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Book series not found"
+        )
+
+    try:
+        await redis_client.set(
+            name=cache_key, value=series_obj.model_dump_json(), ex=SHELF_CACHE_TTL
+        )
+    except Exception as e:
+        logger.error(f"[Redis Cache Write Error - book_series:id]: {e}")
+
+    return series_obj
+
+
+@router.post("/", response_model=BookSeriesSchema, status_code=status.HTTP_201_CREATED)
+async def create_series(
+    data: BookSeriesCreate,
+    session: AsyncSession = Depends(db_helper.scoped_session_dependency),
+):
+    existing = await crud.get_series_by_slug(session, data.slug)
+
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Book series with slug '{data.slug}' already exists",
+        )
+
+    created = await crud.create_series(session, data)
+    logger.info(f"Created book series id={created.id}, slug={created.slug}")
+    await _invalidate_series_cache(created.id)
+    return created
+
+
+@router.patch("/{series_id}", response_model=BookSeriesSchema)
+async def update_series(
+    series_id: int,
+    data: BookSeriesUpdatePartial,
+    session: AsyncSession = Depends(db_helper.scoped_session_dependency),
+):
+    if data.slug is not None:
+        existing = await crud.get_series_by_slug(session, data.slug)
+        if existing and existing.id != series_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Book series with slug '{data.slug}' already exists",
+            )
+
+    updated = await crud.update_series(session, series_id, data, partial=True)
+
+    if not updated:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Book series not found"
+        )
+
+    await _invalidate_series_cache(series_id)
+    return updated
+
+
+@router.delete("/{series_id}", status_code=status.HTTP_200_OK)
+async def delete_series(
+    series_id: int, session: AsyncSession = Depends(db_helper.scoped_session_dependency)
+):
+    deleted = await crud.delete_series(session, series_id)
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Book series not found"
+        )
+    await _invalidate_series_cache(series_id)
+    return {"ok": True}

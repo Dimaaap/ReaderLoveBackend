@@ -14,6 +14,7 @@ from .schema import (
     ReadingStreakUpdatePartial,
 )
 from utils.auth import get_current_user_id
+from .service import confirm_freeze_missed_days
 
 router = APIRouter(tags=["Reading Streak"])
 
@@ -86,6 +87,25 @@ async def add_freeze_to_my_streak(
 ):
     streak, _ = await crud.get_or_create_streak(session, user_id)
     return await crud.add_streak_freezes(session, streak, amount)
+
+
+@router.post("/recover-missed-days", response_model=ReadingStreakDetailSchema)
+async def recover_missed_days_view(
+    session: AsyncSession = Depends(db_helper.scoped_session_dependency),
+    user_id: str = Depends(get_current_user_id),
+):
+    streak = await crud.get_streak_by_user_id(session, user_id)
+
+    if not streak:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Reading streak not found"
+        )
+    try:
+        updated_streak = await confirm_freeze_missed_days(session, streak)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+    return updated_streak
 
 
 @router.post("/reset", response_model=ReadingStreakSchema)

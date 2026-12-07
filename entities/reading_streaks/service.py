@@ -25,6 +25,31 @@ def get_kyiv_today() -> date:
     return datetime.now(KYIV_TZ).date()
 
 
+def _get_missed_dates(
+    last_active_date: date | None,
+    reference_date: date,
+    existing_frozen_dates: set[date],
+) -> list[date]:
+    if not last_active_date:
+        return []
+
+    yesterday = reference_date - timedelta(days=1)
+    start_check = last_active_date + timedelta(days=1)
+
+    if start_check > yesterday:
+        return []
+
+    missed: list[date] = []
+    cur = start_check
+
+    while cur <= yesterday:
+        if cur not in existing_frozen_dates:
+            missed.append(cur)
+        cur += timedelta(days=1)
+
+    return missed
+
+
 def _day_bounds_utc(target_day: date, naive: bool = False) -> tuple[datetime, datetime]:
     start_local = datetime.combine(target_day, time.min, tzinfo=KYIV_TZ)
     end_local = datetime.combine(target_day, time.max, tzinfo=KYIV_TZ)
@@ -104,6 +129,103 @@ async def calculate_today_progress(
         return sum(_session_pages(s) for s in filtered_sessions)
 
     return sum(_session_minutes(s) for s in filtered_sessions)
+
+
+async def evaluate_streak_missed_days(
+    db: AsyncSession, streak: ReadingStreak, reference_date: date | None = None
+) -> dict:
+    today = reference_date or get_kyiv_today()
+
+    if (streak.current_streak or 0) <= 0 or not streak.last_active_date:
+        return {
+            "missed_days": 0,
+            "missed_dates": [],
+            "can_freeze_missed": False,
+            "streak_reset": False,
+        }
+
+    existing_freezes = await freeze_crud.get_user_freeze_days(db, streak.user_id)
+    frozen_dates_set = {
+        f.frozen_date for f in existing_freezes if getattr(f, "frozen_date")
+    }
+    missed_dates = _get_missed_dates(streak.last_active_date, today, frozen_dates_set)
+    missed_count = len(missed_dates)
+
+    if missed_count == 0:
+        return {
+            "missed_days": 0,
+            "missed_dates": [],
+            "can_freeze_missed": False,
+            "streak_reset": False,
+        }
+
+    available_freezes = int(streak.freezes_available or 0)
+
+    if available_freezes < missed_count:
+        streak.current_streak = 0
+        await db.commit()
+        await db.refresh(streak)
+        return {
+            "missed_days": missed_count,
+            "missed_dates": [d.isoformat() for d in missed_dates],
+            "can_freeze_missed": False,
+            "streak_reset": True,
+        }
+
+    return {
+        "missed_days": missed_count,
+        "missed_dates": [d.isoformat() for d in missed_dates],
+        "can_freeze_missed": True,
+        "streak_reset": False,
+    }
+
+
+async def confirm_freeze_missed_days(
+    db: AsyncSession, streak: ReadingStreak, reference_date: date | None = None
+) -> ReadingStreak:
+    today = reference_date or get_kyiv_today()
+
+    if (streak.current_streak or 0) <= 0 or not streak.last_active_date:
+        raise ValueError("Немає активної сесії для заморозки")
+
+    existing_freezes = await freeze_crud.get_user_freeze_days(db, streak.user_id)
+    frozen_dates_set = {
+        f.frozen_date for f in existing_freezes if getattr(f, "frozen_date", None)
+    }
+
+    missed_dates = _get_missed_dates(
+        last_active_date=streak.last_active_date,
+        reference_date=today,
+        existing_frozen_dates=frozen_dates_set,
+    )
+
+    if not missed_dates:
+        return streak
+
+    needed = len(missed_dates)
+    available = int(streak.freezes_available)
+
+    if available < needed:
+        streak.current_streak = 0
+        await db.commit()
+        await db.refresh(streak)
+        raise ValueError("Недостатньо заморозок для покриття всіх пропущених днів")
+
+    for d in missed_dates:
+        payload = StreakFreezeDayCreate(
+            user_id=streak.user_id,
+            streak_id=streak.id,
+            frozen_date=d,
+            source=StreakFreezeSource.MANUAL,
+        )
+        await freeze_crud.create_freeze_day(db, payload)
+
+    streak.freezes_available = available - needed
+    streak.last_active_date = missed_dates[-1]
+
+    await db.commit()
+    await db.refresh(streak)
+    return streak
 
 
 async def sync_streak_milestones(
@@ -233,15 +355,29 @@ async def get_streak_detail(
         user_id=str(user_id),
         with_relations=with_relations,
     )
+    missed_info = await evaluate_streak_missed_days(db=db, streak=streak)
+
+    if with_relations and missed_info.get("streak_reset"):
+        reloaded = await streak_crud.get_streak_by_user_id(
+            session=db, user_id=str(user_id), with_relations=True
+        )
+        if reloaded:
+            streak = reloaded
+
     today_progress = await calculate_today_progress(
         db=db,
         user_id=str(user_id),
         goal_type=streak.goal_type,
         target_day=get_kyiv_today(),
     )
+
     detail = ReadingStreakDetailSchema.model_validate(streak)
     detail.today_progress = today_progress
     detail.is_goal_completed_today = today_progress >= streak.daily_goal_value
+    detail.missed_days = missed_info["missed_days"]
+    detail.missed_dates = missed_info["missed_dates"]
+    detail.can_freeze_missed = missed_info["can_freeze_missed"]
+    detail.streak_reset = missed_info["streak_reset"]
     return detail
 
 
@@ -255,41 +391,30 @@ async def run_daily_streak_check(
         session=db, cutoff_date=yesterday
     )
 
-    frozen_count = 0
+    pending_freeze_count = 0
     reset_count = 0
 
     for streak in streaks_to_check:
         existing_freeze = await freeze_crud.get_freeze_day_by_date(
             db, streak.user_id, yesterday
         )
-
         if existing_freeze:
             continue
 
-        if streak.freezes_available > 0:
-            freeze_payload = StreakFreezeDayCreate(
-                user_id=streak.user_id,
-                streak_id=streak.id,
-                frozen_date=yesterday,
-                source=StreakFreezeSource.AUTOMATIC,
-            )
-
-            try:
-                await freeze_crud.create_freeze_day(db, freeze_payload)
-                await streak_crud.consume_streak_freeze(db, streak)
-                frozen_count += 1
-            except IntegrityError:
-                await db.rollback()
-        else:
-            await streak_crud.reset_current_streak(session=db, streak=streak)
+        info = await evaluate_streak_missed_days(
+            db=db, streak=streak, reference_date=today
+        )
+        if info["streak_reset"]:
             reset_count += 1
+        elif info["can_freeze_missed"]:
+            pending_freeze_count += 1
 
     logger.info(
         f"Daily streak check completed for date={today}: "
-        f"checked={len(streaks_to_check)}, frozen={frozen_count}, reset={reset_count}"
+        f"checked={len(streaks_to_check)}, pending_freeze={pending_freeze_count}, reset={reset_count}"
     )
     return {
         "checked": len(streaks_to_check),
-        "frozen": frozen_count,
+        "pending_freeze": pending_freeze_count,
         "reset": reset_count,
     }

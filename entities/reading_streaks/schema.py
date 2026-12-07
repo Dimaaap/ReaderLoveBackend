@@ -51,5 +51,9 @@ class ReadingStreakSchema(ReadingStreakBase):
 class ReadingStreakDetailSchema(ReadingStreakSchema):
     today_progress: int = 0
     is_goal_completed_today: bool = False
+    missed_days: int = 0
+    missed_dates: list[str] = Field(default_factory=list)
+    can_freeze_missed: bool = False
+    streak_reset: bool = False
     freezes: list[StreakFreezeDaySchema] = Field(default_factory=list)
     milestones: list[StreakMilestoneSchema] = Field(default_factory=list)

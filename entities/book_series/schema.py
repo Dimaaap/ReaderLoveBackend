@@ -1,7 +1,7 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 from core.models.user_book_association import BookReadStatus
-from core.models.book_authors import BookAuthors
+from entities.book_authors.schema import BookAuthorsSchema
 
 
 class BookSeriesBase(BaseModel):
@@ -29,7 +29,7 @@ class BookInSeriesItemSchema(BaseModel):
     image_link: str | None = None
     pages_count: int
     series_order: float | None = None
-    authors: list[BookAuthors] = []
+    authors: list[BookAuthorsSchema] = []
 
     status: BookReadStatus | None = None
     last_read_page: int = 0
