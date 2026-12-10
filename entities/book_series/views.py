@@ -78,21 +78,36 @@ async def get_all_series(
 async def get_user_series_shelves(
     username: str,
     only_started: bool = Query(default=True),
+    search: str | None = Query(default=None),
+    limit: int = Query(default=7, ge=1, le=50),
+    offset: int = Query(default=0, ge=0),
     session: AsyncSession = Depends(db_helper.scoped_session_dependency),
 ):
-    cache_key = f"book_series:shelves:{username}:only_started:{only_started}"
+    normalized_search = search.strip().lower() if search else ""
+    cache_key = (
+        f"book_series:shelves:{username}:only_started:{only_started}:"
+        f"search:{normalized_search}:limit:{limit}:offset:{offset}"
+    )
 
     try:
         cached = await redis_client.get(cache_key)
         if cached:
             logger.info(
-                f"Get series shelves for user {username} (only_started={only_started}) from Redis cache"
+                f"Get series shelves for user {username} (only_started={only_started},"
+                f"search={normalized_search}, limit={limit}, offset={offset}) from Redis cache"
             )
             return json.loads(cached)
     except Exception as e:
         logger.error(f"[Redis Cache Read Error - book_series:shelves]: {e}")
 
-    shelves = await crud.get_user_series_shelves(session, username, only_started)
+    shelves = await crud.get_user_series_shelves(
+        session=session,
+        username=username,
+        only_started=only_started,
+        search=normalized_search or None,
+        limit=limit,
+        offset=offset,
+    )
 
     try:
         await redis_client.set(

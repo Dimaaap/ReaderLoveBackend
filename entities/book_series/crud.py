@@ -278,9 +278,13 @@ async def get_user_series_shelves(
     session: AsyncSession,
     username: str,
     only_started: bool = False,
+    search: str | None = None,
+    limit: int = 7,
+    offset: int = 0,
 ) -> list[BookSeriesShelfSchema]:
     logger.info(
-        f"Try to get series shelves for username={username}, only_started={only_started}"
+        f"Try to get series shelves for username={username}, only_started={only_started}, search={search},"
+        f"limit {limit}, offset={offset}"
     )
     user_stmt = select(User.id).where(User.username == username)
     user_res = await session.execute(user_stmt)
@@ -304,6 +308,13 @@ async def get_user_series_shelves(
                 Book.user_associations.any(UserBookAssociation.user_id == user_id)
             )
         )
+
+    if search and search.strip():
+        pattern = f"%{search.strip()}%"
+        statement = statement.where(
+            BookSeries.title.ilike(pattern) | BookSeries.slug.ilike(pattern)
+        )
+    statement = statement.limit(limit).offset(offset)
 
     result = await session.execute(statement)
     series_list = result.scalars().unique().all()
