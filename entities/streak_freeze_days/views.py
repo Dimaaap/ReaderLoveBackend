@@ -97,6 +97,16 @@ async def create_manual_freeze_day(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
 
     await streak_crud.consume_streak_freeze(session, streak)
+
+    if streak.last_active_date is None or frozen_date > streak.last_active_date:
+        streak.last_active_date = frozen_date
+        if streak.current_streak == 0:
+            streak.current_streak = 1
+        if streak.current_streak > streak.best_streak:
+            streak.best_streak = streak.current_streak
+        await session.commit()
+        await session.refresh(streak)
+
     return freeze_day
 
 

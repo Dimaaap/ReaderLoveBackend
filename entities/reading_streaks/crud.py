@@ -1,4 +1,5 @@
-from datetime import date
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from loguru import logger
 from sqlalchemy import select, delete
@@ -7,12 +8,45 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 
 from core.models.reading_streak_state import ReadingStreak
+from core.models.streak_freeze_days import StreakFreezeDay
 from .schema import (
     ReadingStreakCreate,
     ReadingStreakUpdate,
     ReadingStreakUpdatePartial,
     ReadingStreakGoalUpdate,
 )
+
+KYIV_TZ = ZoneInfo("Europe/Kyiv")
+
+
+def _today_kyiv() -> date:
+    return datetime.now(KYIV_TZ).date()
+
+
+async def get_missed_days_list(
+    session: AsyncSession, streak: ReadingStreak, today: date | None = None
+) -> list[date]:
+    today = today or _today_kyiv()
+
+    if not streak.last_active_date or streak.current_streak <= 0:
+        return []
+
+    if streak.last_active_date >= today - timedelta(days=1):
+        return []
+
+    start_day = streak.last_active_date + timedelta(days=1)
+    end_day = today - timedelta(days=1)
+    total_gap = (end_day - start_day).days + 1
+    candidate_days = [start_day + timedelta(days=i) for i in range(total_gap)]
+
+    frozen_statement = select(StreakFreezeDay.frozen_date).where(
+        StreakFreezeDay.streak_id == streak.id,
+        StreakFreezeDay.frozen_date.in_(candidate_days),
+    )
+    frozen_res = await session.execute(frozen_statement)
+    already_frozen = set(frozen_res.scalars().all())
+
+    return [d for d in candidate_days if d not in already_frozen]
 
 
 async def get_streak_by_id(

@@ -55,5 +55,6 @@ class ReadingStreakDetailSchema(ReadingStreakSchema):
     missed_dates: list[str] = Field(default_factory=list)
     can_freeze_missed: bool = False
     streak_reset: bool = False
+    requires_freeze_decision: bool = False
     freezes: list[StreakFreezeDaySchema] = Field(default_factory=list)
     milestones: list[StreakMilestoneSchema] = Field(default_factory=list)
