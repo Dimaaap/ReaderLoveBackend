@@ -164,7 +164,7 @@ async def resolve_missed_days(
                 detail=str(e),
             )
 
-        logger.info(f"User {user_id} confirmed missed-day freezes")
+        logger.info(f"User {user_id} confirmed missed day freezes")
 
     elif data.action == "decline":
         if streak.current_streak > 0:
